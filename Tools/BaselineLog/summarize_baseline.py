@@ -2,6 +2,7 @@
 """Summarise EnergyBall V3 baseline logs (BaselineLogger.cs, Debug > Baseline Log).
 
 Usage:
+    python summarize_baseline.py                       # the default BaselineLogs folder
     python summarize_baseline.py LOG.jsonl [MORE.jsonl ...]
     python summarize_baseline.py LOG_FOLDER            # every *.jsonl in it
 
@@ -25,6 +26,7 @@ import glob
 import json
 import math
 import os
+import re
 import sys
 from collections import Counter, defaultdict
 
@@ -103,13 +105,42 @@ def read_events(path):
     return events, bad
 
 
+# Application.persistentDataPath/BaselineLogs for this project (ProjectSettings: company
+# DefaultCompany, product "Energy Ball VFX").
+DEFAULT_LOG_DIR = os.path.join(
+    os.path.expanduser("~"),
+    "AppData",
+    "LocalLow",
+    "DefaultCompany",
+    "Energy Ball VFX",
+    "BaselineLogs",
+)
+
+
+def expand(p):
+    # Accept cmd-style %VAR%, PowerShell-style $env:VAR and ~ whatever shell passed them through.
+    p = re.sub(r"\$env:(\w+)", lambda m: os.environ.get(m.group(1), m.group(0)), p)
+    return os.path.expanduser(os.path.expandvars(p))
+
+
 def collect_files(paths):
     files = []
-    for p in paths:
+    missing = []
+    for raw in paths:
+        p = expand(raw)
         if os.path.isdir(p):
-            files += sorted(glob.glob(os.path.join(p, "*.jsonl")))
+            found = sorted(glob.glob(os.path.join(p, "*.jsonl")))
+            if not found:
+                missing.append(f"{raw} (folder has no .jsonl files)")
+            files += found
         else:
-            files += sorted(glob.glob(p)) or [p]
+            found = sorted(glob.glob(p))
+            if found:
+                files += found
+            else:
+                missing.append(raw if raw == p else f"{raw} -> {p}")
+    if missing:
+        sys.exit("Not found:\n  " + "\n  ".join(missing))
     return files
 
 
@@ -127,7 +158,11 @@ class Player:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("paths", nargs="+", help="log files or folders")
+    ap.add_argument(
+        "paths",
+        nargs="*",
+        help=f"log files or folders (default: {DEFAULT_LOG_DIR})",
+    )
     ap.add_argument(
         "--include-dummies",
         action="store_true",
@@ -135,7 +170,7 @@ def main():
     )
     args = ap.parse_args()
 
-    files = collect_files(args.paths)
+    files = collect_files(args.paths or [DEFAULT_LOG_DIR])
     if not files:
         sys.exit("No log files found.")
 
