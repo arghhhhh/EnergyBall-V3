@@ -3822,8 +3822,8 @@ public class InGameSettingsMenu : MonoBehaviour
             loadedSettings.showSphereMeshOnHandCollision;
         runtimeSettings.alwaysShowSphereMesh = loadedSettings.alwaysShowSphereMesh;
         runtimeSettings.showMetaballMesh = loadedSettings.showMetaballMesh;
-        runtimeSettings.baselineLogging = loadedSettings.baselineLogging;
-        runtimeSettings.baselineSampleInterval = loadedSettings.baselineSampleInterval;
+        // Baseline Log settings are left out on purpose: they belong to the machine, not the look,
+        // so loading a profile mid-show never stops the log. The working set keeps them.
         runtimeSettings.showPointCloud = loadedSettings.showPointCloud;
         runtimeSettings.showMetaballBounds = loadedSettings.showMetaballBounds;
         runtimeSettings.showAttractionRadius = loadedSettings.showAttractionRadius;
@@ -3935,8 +3935,7 @@ public class InGameSettingsMenu : MonoBehaviour
         destination.showSphereMeshOnHandCollision = source.showSphereMeshOnHandCollision;
         destination.alwaysShowSphereMesh = source.alwaysShowSphereMesh;
         destination.showMetaballMesh = source.showMetaballMesh;
-        destination.baselineLogging = source.baselineLogging;
-        destination.baselineSampleInterval = source.baselineSampleInterval;
+        // Baseline Log settings: not part of profiles or their dirty state (see MergeSceneSettings).
         destination.showPointCloud = source.showPointCloud;
         destination.showMetaballBounds = source.showMetaballBounds;
         destination.showAttractionRadius = source.showAttractionRadius;

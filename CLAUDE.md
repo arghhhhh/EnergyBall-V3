@@ -125,6 +125,13 @@ reloads the scene. Honors `dummyOnlyMode` to skip Kinect entirely.
   logic (HandForce, HandEffects, one-hand tracking) never sees Unknown. Raw vs
   filtered states show read-only in the PlayerConstructor inspector.
 
+- **Baseline log** (`BaselineLogger.cs`, Debug > Baseline Log, off by default): JSON-lines
+  record of gameplay hand-state changes with their `HandStateCause` (`HandStateFilter.LastChangeCause`,
+  or the Max Player Distance override set in `UpdateKinectPlayerData`), pushes, time to start and
+  Kinect depth samples, under `persistentDataPath/BaselineLogs`. Not stored in profiles (working
+  set only). Summarise with `Tools/BaselineLog/summarize_baseline.py`; details in
+  `Docs/BaselineLog.md`.
+
 ### Per-player entity: `PlayerConstructor.cs`
 `[DefaultExecutionOrder(100)]`. One per tracked/dummy person. Holds the `Rigidbody`
 sphere, hand objects/colliders, per-hand VFX (`leftHandVfx`/`rightHandVfx`), the

@@ -828,7 +828,8 @@ public class SceneController : MonoBehaviour
         "Writes hand-state changes (and why they changed), ball pushes, time to start and "
         + "periodic player / hand depth samples to a JSON-lines file under "
         + "persistentDataPath/BaselineLogs, one file per session, flushed every few seconds. "
-        + "Cheap enough to leave on for a whole show. Summarise with "
+        + "Cheap enough to leave on for a whole show. Not stored in profiles, so loading one "
+        + "doesn't turn it off; it stays on across runs (working set). Summarise with "
         + "Tools/BaselineLog/summarize_baseline.py.";
 
     [SettingGroup(SettingSections.Debug, "Baseline Log")]
@@ -836,7 +837,7 @@ public class SceneController : MonoBehaviour
     [ShowIf("baselineLogging")]
     [Min(0.02f)]
     [Tooltip(BaselineSampleIntervalTooltip)]
-    public float baselineSampleInterval = 0.2f;
+    public float baselineSampleInterval = 0.25f;
 
     public const string BaselineSampleIntervalTooltip =
         "Seconds between depth samples (torso, shoulders, hands) per player in the baseline log. "

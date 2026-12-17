@@ -303,8 +303,9 @@ public class RuntimeSceneSettings : ISerializationCallbackReceiver
 
     // Baseline log (BaselineLogger): hand-state / push / player-distance events and samples,
     // one JSON-lines file per session under Application.persistentDataPath/BaselineLogs.
+    // Kept by the working set and the inspector, but not loaded from or saved to profiles.
     public bool baselineLogging = false;
-    public float baselineSampleInterval = 0.2f;
+    public float baselineSampleInterval = 0.25f;
 
     [SerializeField]
     private bool _showPointCloud = false;
