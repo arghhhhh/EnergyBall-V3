@@ -159,6 +159,21 @@ public class BaselineLogger
 
     public bool Active => writer != null;
 
+    float lastTime;
+
+    /// <summary>
+    /// Time.time, but never going backwards: when play mode stops, the session is closed from
+    /// SceneController.OnDestroy, where Time.time has already dropped back to ~0. Ending the
+    /// session at the last time seen keeps durations and lifetimes right.
+    /// </summary>
+    float Now()
+    {
+        float t = Time.time;
+        if (t > lastTime)
+            lastTime = t;
+        return lastTime;
+    }
+
     /// <summary>
     /// Once per physics step, first thing: opens or closes the session with the setting, logs
     /// changed settings and flushes periodically.
@@ -177,7 +192,7 @@ public class BaselineLogger
         if (openFailed)
             return;
 
-        float now = Time.time;
+        float now = Now();
         if (!Active && !StartSession(settings, dummyOnlyMode, now))
             return;
 
@@ -203,7 +218,7 @@ public class BaselineLogger
         if (!Active || player == null)
             return;
         var track = EnsureTrack(player, true);
-        float now = Time.time;
+        float now = Now();
         if (track.lost)
         {
             track.lost = false;
@@ -222,7 +237,7 @@ public class BaselineLogger
         if (!Active || player == null)
             return;
         var track = EnsureTrack(player, true);
-        float now = Time.time;
+        float now = Now();
         track.lost = true;
         track.lostSince = now;
         line.Begin("lost", now - sessionStartTime);
@@ -235,7 +250,7 @@ public class BaselineLogger
         if (!Active || player == null)
             return;
         var track = EnsureTrack(player, true);
-        float now = Time.time;
+        float now = Now();
         if (track.lost)
         {
             track.lost = false;
@@ -253,7 +268,7 @@ public class BaselineLogger
         var track = player.baselineTrack;
         if (track == null || track.session != session || track.ended)
             return;
-        EndTrack(track, "removed", Time.time);
+        EndTrack(track, "removed", Now());
         player.baselineTrack = null;
     }
 
@@ -269,7 +284,7 @@ public class BaselineLogger
         if (!Active || player == null)
             return;
         var track = EnsureTrack(player, true);
-        float now = Time.time;
+        float now = Now();
 
         Windows.Kinect.Joint spine = joints[JointType.SpineShoulder];
         Windows.Kinect.Joint handLeft = joints[JointType.HandLeft];
@@ -310,7 +325,7 @@ public class BaselineLogger
         if (!Active || player == null)
             return;
         var track = EnsureTrack(player, true);
-        float now = Time.time;
+        float now = Now();
         float t = now - sessionStartTime;
 
         // Ending a push first: a hand that opened ends it, then the change is logged.
@@ -383,7 +398,7 @@ public class BaselineLogger
     {
         if (!Active)
             return;
-        float now = Time.time;
+        float now = Now();
         for (int i = 0; i < tracks.Count; i++)
         {
             if (!tracks[i].ended)
@@ -566,7 +581,7 @@ public class BaselineLogger
         if (track != null && track.session == session && !track.ended)
             return track;
 
-        float now = Time.time;
+        float now = Now();
         track = new PlayerTrack
         {
             session = session,

@@ -189,7 +189,8 @@ def main():
         bad_lines += bad
         if not events:
             continue
-        session_minutes += (events[-1]["t"] - events[0]["t"]) / 60.0
+        ts = [e["t"] for e in events if isinstance(e.get("t"), (int, float))]
+        session_minutes += (max(ts) - min(ts)) / 60.0 if ts else 0.0
         for e in events:
             ev = e.get("ev")
             p = e.get("p")
@@ -259,17 +260,21 @@ def main():
       + ("" if args.include_dummies else "  (dummies excluded; --include-dummies to count them)"))
 
     # Presence minutes per player (excluding time the body was lost).
+    # Logs written before the end-of-session clock fix stamped players ended at play-mode
+    # exit at t ~ 0 (negative life): fall back to the last time the player was seen.
+    def lost_s(pl):
+        return max(0.0, pl.end.get("lost_s", 0.0)) if pl.end is not None else 0.0
+
     def presence(pl):
-        if pl.end is not None:
-            return max(0.0, pl.end["life"] - pl.end.get("lost_s", 0.0))
-        return max(0.0, pl.last_t - pl.add_t)
+        if pl.end is not None and pl.end.get("life", -1) >= 0:
+            return max(0.0, pl.end["life"] - lost_s(pl))
+        return max(0.0, pl.last_t - pl.add_t - lost_s(pl))
 
     def started_minutes(pl):
         if pl.start is None:
             return 0.0
-        end_t = pl.end["t"] if pl.end is not None else pl.last_t
-        lost = pl.end.get("lost_s", 0.0) if pl.end is not None else 0.0
-        return max(0.0, end_t - pl.start["t"] - lost) / 60.0
+        end_t = max(pl.end["t"], pl.last_t) if pl.end is not None else pl.last_t
+        return max(0.0, end_t - pl.start["t"] - lost_s(pl)) / 60.0
 
     total_presence_min = sum(presence(pl) for pl in kept) / 60.0
     total_started_min = sum(started_minutes(pl) for pl in kept)
@@ -424,7 +429,7 @@ def main():
     w(f"Players who left without ever starting: {len(never)} of "
       f"{sum(1 for pl in kept if not pl.late and pl.end is not None)} finished players")
     if never:
-        w("  their time tracked, s: " + describe([pl.end["life"] for pl in never], 1))
+        w("  their time tracked, s: " + describe([presence(pl) for pl in never], 1))
     ol = [s.get("open_l") for s in starts if s.get("open_l") is not None and s.get("open_l") >= 0]
     orr = [s.get("open_r") for s in starts if s.get("open_r") is not None and s.get("open_r") >= 0]
     w("  first Open, left hand, s:  " + describe(ol))
