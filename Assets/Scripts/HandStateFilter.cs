@@ -2,6 +2,34 @@ using UnityEngine;
 using Windows.Kinect;
 
 /// <summary>
+/// Why a hand's gameplay state (<see cref="PlayerConstructor.leftHandState"/> /
+/// <c>rightHandState</c>) last changed. Reported by <see cref="HandStateFilter"/> and by
+/// <c>SceneController.UpdateKinectPlayerData</c>; read by the baseline log.
+/// </summary>
+public enum HandStateCause
+{
+    None = 0,
+
+    /// <summary>Debounced Open / Closed readings from the Kinect.</summary>
+    Reading = 1,
+
+    /// <summary>The filter's hold timeout: an Open hand without a reading for holdTime turned Closed.</summary>
+    HoldTimeout = 2,
+
+    /// <summary>The filter's hold timeout: a hand reported NotTracked for holdTime went back to NotTracked.</summary>
+    TrackingLost = 3,
+
+    /// <summary>Max Player Distance: a hand beyond it forces both hands Closed.</summary>
+    FarHand = 4,
+
+    /// <summary>Both hands back within Max Player Distance: the state returns to the filter's.</summary>
+    FarRelease = 5,
+
+    /// <summary>A dummy player's state, set by its controls.</summary>
+    Dummy = 6,
+}
+
+/// <summary>
 /// Turns one hand's raw Kinect hand state into the steady Open / Closed state the gameplay
 /// reads (<see cref="PlayerConstructor.leftHandState"/> / <c>rightHandState</c>).
 ///
@@ -36,6 +64,12 @@ public class HandStateFilter
 
     /// <summary>The last raw confidence from the Kinect (for debugging).</summary>
     public TrackingConfidence RawConfidence { get; private set; } = TrackingConfidence.Low;
+
+    /// <summary>Why <see cref="State"/> last changed (None before its first change).</summary>
+    public HandStateCause LastChangeCause { get; private set; } = HandStateCause.None;
+
+    /// <summary>Time of the last Open / Closed reading accepted by the filter (0 before one).</summary>
+    public float LastReadingTime => lastReadingTime;
 
     HandState pending = HandState.NotTracked;
     int pendingFrames;
@@ -75,12 +109,15 @@ public class HandStateFilter
             if (pendingFrames >= Mathf.Max(1, debounceFrames))
             {
                 State = raw;
+                LastChangeCause = HandStateCause.Reading;
                 pendingFrames = 0;
             }
         }
         else if (holdTime > 0f && now - lastHandTrackedTime >= holdTime)
         {
             // The Kinect isn't tracking this hand (e.g. not one of the two nearest bodies).
+            if (State != HandState.NotTracked)
+                LastChangeCause = HandStateCause.TrackingLost;
             State = HandState.NotTracked;
             pendingFrames = 0;
         }
@@ -88,6 +125,7 @@ public class HandStateFilter
         {
             // Tracked but unreadable for too long: stop steering with it.
             State = HandState.Closed;
+            LastChangeCause = HandStateCause.HoldTimeout;
             pendingFrames = 0;
         }
     }

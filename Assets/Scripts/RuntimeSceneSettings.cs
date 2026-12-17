@@ -301,6 +301,11 @@ public class RuntimeSceneSettings : ISerializationCallbackReceiver
     public bool alwaysShowSphereMesh = false;
     public bool showMetaballMesh = false;
 
+    // Baseline log (BaselineLogger): hand-state / push / player-distance events and samples,
+    // one JSON-lines file per session under Application.persistentDataPath/BaselineLogs.
+    public bool baselineLogging = false;
+    public float baselineSampleInterval = 0.2f;
+
     [SerializeField]
     private bool _showPointCloud = false;
     public bool showPointCloud
@@ -485,6 +490,8 @@ public class RuntimeSceneSettings : ISerializationCallbackReceiver
         copy.showSphereMeshOnHandCollision = showSphereMeshOnHandCollision;
         copy.alwaysShowSphereMesh = alwaysShowSphereMesh;
         copy.showMetaballMesh = showMetaballMesh;
+        copy.baselineLogging = baselineLogging;
+        copy.baselineSampleInterval = baselineSampleInterval;
         copy._showPointCloud = _showPointCloud;
         copy._showMetaballBounds = _showMetaballBounds;
         copy._showAttractionRadius = _showAttractionRadius;

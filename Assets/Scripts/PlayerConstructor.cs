@@ -244,6 +244,22 @@ public class PlayerConstructor : MonoBehaviour
     [System.NonSerialized]
     public bool bodyLost;
 
+    // Why leftHandState / rightHandState last changed (set by SceneController for Kinect
+    // players; dummies set their states directly). Read by the baseline log.
+    [System.NonSerialized]
+    public HandStateCause leftHandCause = HandStateCause.None;
+
+    [System.NonSerialized]
+    public HandStateCause rightHandCause = HandStateCause.None;
+
+    // Max Player Distance forced both hands Closed on the last step.
+    [System.NonSerialized]
+    public bool handsForcedFar;
+
+    // This player's record in the baseline log (null while logging is off).
+    [System.NonSerialized]
+    public BaselineLogger.PlayerTrack baselineTrack;
+
     [ShowNativeProperty]
     HandState LeftHandRaw => leftHandFilter.Raw;
 

@@ -818,6 +818,29 @@ public class SceneController : MonoBehaviour
         "Render the secondary attractor debug sphere on each hand that the hand particles conform to."
     )]
     public bool showSecondaryAttractor = false;
+
+    [SettingGroup(SettingSections.Debug, "Baseline Log")]
+    [Label("Log Baseline")]
+    [Tooltip(BaselineLoggingTooltip)]
+    public bool baselineLogging = false;
+
+    public const string BaselineLoggingTooltip =
+        "Writes hand-state changes (and why they changed), ball pushes, time to start and "
+        + "periodic player / hand depth samples to a JSON-lines file under "
+        + "persistentDataPath/BaselineLogs, one file per session, flushed every few seconds. "
+        + "Cheap enough to leave on for a whole show. Summarise with "
+        + "Tools/BaselineLog/summarize_baseline.py.";
+
+    [SettingGroup(SettingSections.Debug, "Baseline Log")]
+    [Label("Sample Interval")]
+    [ShowIf("baselineLogging")]
+    [Min(0.02f)]
+    [Tooltip(BaselineSampleIntervalTooltip)]
+    public float baselineSampleInterval = 0.2f;
+
+    public const string BaselineSampleIntervalTooltip =
+        "Seconds between depth samples (torso, shoulders, hands) per player in the baseline log. "
+        + "Events (state changes, pushes) are always logged as they happen.";
     #endregion
 
     // BASE settings (what the menu / inspector / profiles hold, at bodyScale = 1).
@@ -832,6 +855,7 @@ public class SceneController : MonoBehaviour
     BoundaryForce boundaryForceController;
     PlayerScaler playerScaleController;
     PlayerScaleApplier playerScaleApplier;
+    BaselineLogger baselineLogger;
 
     [SerializeField]
     [Tooltip(
@@ -929,6 +953,12 @@ public class SceneController : MonoBehaviour
         }
     }
 
+    private void OnDestroy()
+    {
+        // Scene reload or quit: write the session summary and close the file.
+        baselineLogger?.EndSession("scene_unloaded");
+    }
+
     private void Awake()
     {
         // only if not in unity editor
@@ -953,6 +983,7 @@ public class SceneController : MonoBehaviour
         boundaryForceController = new();
         playerScaleController = new();
         playerScaleApplier = new();
+        baselineLogger = new();
         if (metaballsToSDF == null)
         {
             // Backward compatible: same GameObject first, then anywhere in the scene
@@ -1045,6 +1076,7 @@ public class SceneController : MonoBehaviour
 
             playerScaleApplier.Apply(dummy, CurrentSettings);
             UpdatePlayerDebuggingVisuals(dummy);
+            baselineLogger.OnPlayerAdded(dummy);
 
             // debugText.text = $"userId: {userId}\nunscaledSize: {dummy.unscaledSize.x}\nplayer: {players[userId].name}";
         }
@@ -1063,6 +1095,7 @@ public class SceneController : MonoBehaviour
 
             playerScaleApplier.Apply(playerConstructor, CurrentSettings);
             UpdatePlayerDebuggingVisuals(playerConstructor);
+            baselineLogger.OnPlayerAdded(playerConstructor);
         }
 
         return newPlayer;
@@ -1074,6 +1107,7 @@ public class SceneController : MonoBehaviour
         if (players.TryGetValue(userId, out GameObject player) && player)
         {
             PlayerConstructor playerConstructor = player.GetComponent<PlayerConstructor>();
+            baselineLogger.OnPlayerRemoved(playerConstructor);
             if (playerConstructor.isDummy)
             {
                 dummies.Remove(userId);
@@ -1293,6 +1327,8 @@ public class SceneController : MonoBehaviour
         {
             playerConstructor.ResetSphereToHandMidpoint();
         }
+
+        baselineLogger.AfterPlayerStep(playerConstructor);
     }
 
     // Joints gameplay reads that aren't bone ends: HandForce aims the push along wrist -> hand tip.
@@ -1367,6 +1403,7 @@ public class SceneController : MonoBehaviour
                 settings.handStateHoldTime,
                 now
             );
+            baselineLogger.RecordKinectFrame(playerConstructor, joints);
         }
 
         // Hands far in the background (someone behind the players): closed and hidden.
@@ -1375,8 +1412,9 @@ public class SceneController : MonoBehaviour
             || playerConstructor.HandRight.transform.position.z > settings.maxDistanceFromCamera
         )
         {
-            playerConstructor.leftHandState = HandState.Closed;
-            playerConstructor.rightHandState = HandState.Closed;
+            SetHandState(playerConstructor, true, HandState.Closed, HandStateCause.FarHand);
+            SetHandState(playerConstructor, false, HandState.Closed, HandStateCause.FarHand);
+            playerConstructor.handsForcedFar = true;
             SetSkeletonVisible(playerConstructor, false);
             playerConstructor.leftHandCollider.gameObject.SetActive(false);
             playerConstructor.rightHandCollider.gameObject.SetActive(false);
@@ -1386,10 +1424,48 @@ public class SceneController : MonoBehaviour
         playerConstructor.leftHandCollider.gameObject.SetActive(true);
         playerConstructor.rightHandCollider.gameObject.SetActive(true);
 
-        playerConstructor.leftHandState = playerConstructor.leftHandFilter.State;
-        playerConstructor.rightHandState = playerConstructor.rightHandFilter.State;
+        // Coming back from the far override, a state that differs is the filter's showing again.
+        bool wasFar = playerConstructor.handsForcedFar;
+        playerConstructor.handsForcedFar = false;
+        SetHandState(
+            playerConstructor,
+            true,
+            playerConstructor.leftHandFilter.State,
+            wasFar ? HandStateCause.FarRelease : playerConstructor.leftHandFilter.LastChangeCause
+        );
+        SetHandState(
+            playerConstructor,
+            false,
+            playerConstructor.rightHandFilter.State,
+            wasFar ? HandStateCause.FarRelease : playerConstructor.rightHandFilter.LastChangeCause
+        );
 
         UpdateSkeleton(playerConstructor, joints, settings);
+    }
+
+    /// <summary>
+    /// Sets a Kinect player's gameplay hand state and, when it changes, records why (read by the
+    /// baseline log).
+    /// </summary>
+    static void SetHandState(
+        PlayerConstructor player,
+        bool left,
+        HandState state,
+        HandStateCause cause
+    )
+    {
+        if (left)
+        {
+            if (player.leftHandState != state)
+                player.leftHandCause = cause;
+            player.leftHandState = state;
+        }
+        else
+        {
+            if (player.rightHandState != state)
+                player.rightHandCause = cause;
+            player.rightHandState = state;
+        }
     }
 
     /// <summary>
@@ -1522,7 +1598,8 @@ public class SceneController : MonoBehaviour
             if (trackedIds.Contains(trackingId))
             {
                 // Back under the same id.
-                lostPlayers.Remove(trackingId);
+                if (lostPlayers.Remove(trackingId))
+                    baselineLogger.OnBodyFound(playerConstructor);
                 playerConstructor.bodyLost = false;
                 continue;
             }
@@ -1532,6 +1609,7 @@ public class SceneController : MonoBehaviour
                 lostAt = now;
                 lostPlayers[trackingId] = lostAt;
                 playerConstructor.bodyLost = true;
+                baselineLogger.OnBodyLost(playerConstructor);
             }
             if (now - lostAt >= grace)
             {
@@ -1581,6 +1659,7 @@ public class SceneController : MonoBehaviour
         players.Remove(closestId);
         lostPlayers.Remove(closestId);
         PlayerConstructor reacquired = closest.GetComponent<PlayerConstructor>();
+        baselineLogger.OnPlayerReacquired(reacquired, body.TrackingId);
         reacquired.userId = body.TrackingId;
         reacquired.bodyLost = false;
         closest.name = $"Player {body.TrackingId}";
@@ -1600,6 +1679,9 @@ public class SceneController : MonoBehaviour
 
     void FixedUpdate()
     {
+        // Opens / closes the baseline log with its setting, logs setting changes, flushes.
+        baselineLogger.Tick(CurrentSettings, dummyOnlyMode);
+
         if (!dummyOnlyMode)
         {
             bodyData = bodySourceManager.GetData();
@@ -1858,6 +1940,8 @@ public class SceneController : MonoBehaviour
         target.showSphereMeshOnHandCollision = showSphereMeshOnHandCollision;
         target.alwaysShowSphereMesh = alwaysShowSphereMesh;
         target.showMetaballMesh = showMetaballMesh;
+        target.baselineLogging = baselineLogging;
+        target.baselineSampleInterval = baselineSampleInterval;
         target.showPointCloud = showPointCloud;
         target.showMetaballBounds = showMetaballBounds;
         target.showAttractionRadius = showAttractionRadius;
@@ -1971,6 +2055,8 @@ public class SceneController : MonoBehaviour
         showSphereMeshOnHandCollision = source.showSphereMeshOnHandCollision;
         alwaysShowSphereMesh = source.alwaysShowSphereMesh;
         showMetaballMesh = source.showMetaballMesh;
+        baselineLogging = source.baselineLogging;
+        baselineSampleInterval = source.baselineSampleInterval;
         showPointCloud = source.showPointCloud;
         showMetaballBounds = source.showMetaballBounds;
         showAttractionRadius = source.showAttractionRadius;

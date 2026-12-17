@@ -576,6 +576,7 @@ public class InGameSettingsMenu : MonoBehaviour
 
         var debug = CreateSection(SettingSections.Debug, panel, sceneSectionNav);
         CreateVisualizersGroup(debug);
+        CreateBaselineLogGroup(debug);
     }
 
     private void CreatePostProcessingContent()
@@ -1887,6 +1888,27 @@ public class InGameSettingsMenu : MonoBehaviour
             v => runtimeSettings.showSecondaryAttractor = v,
             tooltip: "Render the secondary attractor debug sphere on each hand that the hand particles conform to."
         );
+    }
+
+    private void CreateBaselineLogGroup(SettingSection section)
+    {
+        var group = CreateGroup("Baseline Log", section);
+
+        CreateToggleField(
+            group,
+            "Log Baseline",
+            () => runtimeSettings.baselineLogging,
+            v => runtimeSettings.baselineLogging = v,
+            tooltip: SceneController.BaselineLoggingTooltip
+        );
+        CreateFloatField(
+            group,
+            "Sample Interval",
+            () => runtimeSettings.baselineSampleInterval,
+            v => runtimeSettings.baselineSampleInterval = Mathf.Max(0.02f, v),
+            tooltip: SceneController.BaselineSampleIntervalTooltip
+        );
+        ShowRowIf(group, "Sample Interval", () => runtimeSettings.baselineLogging);
     }
 
     private void CreatePostProcessingGroup(ScrollView parentContainer)
@@ -3800,6 +3822,8 @@ public class InGameSettingsMenu : MonoBehaviour
             loadedSettings.showSphereMeshOnHandCollision;
         runtimeSettings.alwaysShowSphereMesh = loadedSettings.alwaysShowSphereMesh;
         runtimeSettings.showMetaballMesh = loadedSettings.showMetaballMesh;
+        runtimeSettings.baselineLogging = loadedSettings.baselineLogging;
+        runtimeSettings.baselineSampleInterval = loadedSettings.baselineSampleInterval;
         runtimeSettings.showPointCloud = loadedSettings.showPointCloud;
         runtimeSettings.showMetaballBounds = loadedSettings.showMetaballBounds;
         runtimeSettings.showAttractionRadius = loadedSettings.showAttractionRadius;
@@ -3911,6 +3935,8 @@ public class InGameSettingsMenu : MonoBehaviour
         destination.showSphereMeshOnHandCollision = source.showSphereMeshOnHandCollision;
         destination.alwaysShowSphereMesh = source.alwaysShowSphereMesh;
         destination.showMetaballMesh = source.showMetaballMesh;
+        destination.baselineLogging = source.baselineLogging;
+        destination.baselineSampleInterval = source.baselineSampleInterval;
         destination.showPointCloud = source.showPointCloud;
         destination.showMetaballBounds = source.showMetaballBounds;
         destination.showAttractionRadius = source.showAttractionRadius;
