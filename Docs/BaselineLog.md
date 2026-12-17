@@ -29,7 +29,41 @@ python Tools/BaselineLog/summarize_baseline.py <file or folder> [more ...]
 ```
 
 Standard library only. Pass a folder to pool every session of a show. Dummy players are left
-out unless you pass `--include-dummies`.
+out unless you pass `--include-dummies`. With no arguments it reads the default log folder.
+
+Sections: 1. where players stand, 2. pushes, start-up and flicker, 3. losing and finding
+bodies. Section 3 pairs each `lost` with what came back: the same body (`found`), a new id
+taken over (`reacquire`), or, once the player was removed, the first new body within 15 s and
+2 m of where it was lost (`new_body`), else `gone`. It lists the time and distance of each
+return, and a table of the share of returns a given Body Loss Grace and Reacquire Distance
+would have kept (a wider setting also hands a ball to someone else stepping into that spot).
+
+## Mapping the tracking area
+
+```
+python Tools/BaselineLog/tracking_area.py [<file or folder> ...] [--out tracking_area.svg] [--cell 0.25]
+```
+
+Pools the tracked SpineShoulder positions of every sample onto a top-down grid (Kinect camera
+space: x left / right of the sensor's axis, z meters from it) and prints, per depth band, the x
+range where the body was tracked and where both hands were Tracked too (the playable width),
+plus where bodies were lost and where new bodies were first found. The SVG map (open it in a
+browser) colors each cell by the share of samples with both hands Tracked and draws the
+sensor's nominal field of view (70.6 degrees, 0.5 to 4.5 m), as the sensor sees the room: the
+sensor's left (+x, a player's right when facing it) is on the left.
+
+To map a room, log a session of its own (Log Baseline on, nobody else in view; Sample
+Interval 0.1 gives a denser map) and walk it slowly with your hands out in a play pose:
+
+1. Start centred about 1.5 m from the sensor and get the ball started.
+2. Side-step slowly to one side until the body is lost (skeleton and ball freeze). Step back in
+   and wait for it to find you again (a few seconds), then do the other side.
+3. Step back 0.5 m and repeat, at 1.5, 2.0, 2.5, 3.0, 3.5 m and on until you're lost at the back.
+4. Walk straight toward the sensor until you're lost up close, then back out.
+5. Stop play and run the tool on that one file.
+
+Tape marks on the floor every 0.5 m make the sweep even. Where the losses sit is the edge; the
+green band inside it is where people can play with both hands read.
 
 ## Where each number comes from
 
@@ -61,6 +95,9 @@ out unless you pass `--include-dummies`.
 - `player_end` has per-player counters: raw Kinect state counts per frame
   (`raw_l`/`raw_r`: unknown, not_tracked, open, closed, lasso), raw and gameplay change counts,
   and low-confidence readings.
+
+The `settings` line also has `grace` (Body Loss Grace, s) and `reacquire_distance_base`
+(Reacquire Distance at 1x, m).
 
 Players are numbered `p` per session. A body re-acquired under a new tracking id keeps its
 number (`reacquire`). `lost` / `found` mark the body-loss grace period (states frozen).

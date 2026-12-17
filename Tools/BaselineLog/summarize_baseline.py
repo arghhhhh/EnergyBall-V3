@@ -19,6 +19,8 @@ Reports:
     real Closed readings vs the hand-state filter's hold timeout vs the Max Player Distance
     override. Time for new players to get both hands read Open. Flicker of the filtered
     (gameplay) states and the raw Kinect states, per minute.
+ 3. Losing and finding bodies: how long the Kinect takes to find a lost body again and how far
+    from where it was lost, and which Body Loss Grace / Reacquire Distance would have kept it.
 """
 
 import argparse
@@ -144,6 +146,97 @@ def collect_files(paths):
     return files
 
 
+RETURN_WINDOW = 15.0  # s: a new body later than this after a loss counts as someone else
+RETURN_DISTANCE = 2.0  # m: a new body farther than this from the loss counts as someone else
+GRACE_STEPS = (1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0)
+REACQUIRE_STEPS = (0.3, 0.5, 0.75, 1.0, 1.5)
+
+
+def tracked_position(e):
+    """SpineShoulder in Kinect camera space from a sample, if tracked and the body not lost."""
+    if e.get("ev") != "s" or e.get("st") != TRACKED or e.get("lost") or "sz" not in e:
+        return None
+    return (e["sx"], e.get("sy", 0.0), e["sz"])
+
+
+def find_losses(events, keep_dummies, file_index=0):
+    """
+    Every loss of a Kinect body in one session and what came back: the same body under its
+    id ('found'), a new id taken over by distance ('reacquire'), or the player removed after
+    the grace period and a new body appearing later ('new_body': the first new body within
+    RETURN_WINDOW s and RETURN_DISTANCE m of the loss, each new body used once). 'gone' = removed and nobody new in time;
+    'session_end' = the session ended during the grace period.
+    gap = s from the loss to the body being back; dist = m between the last tracked
+    SpineShoulder before the loss and the first one after.
+    """
+    dummy = {}
+    last_pos = {}
+    first_pos = {}
+    added = []  # (t, p)
+    open_loss = {}
+    losses = []
+    awaiting_pos = {}  # p -> loss waiting for the next tracked position of p
+    for e in events:
+        ev = e.get("ev")
+        p = e.get("p")
+        t = e.get("t")
+        if ev == "player_add":
+            dummy[p] = bool(e.get("dummy"))
+            added.append((t, p))
+            continue
+        if p is None or (dummy.get(p) and not keep_dummies):
+            continue
+        pos = tracked_position(e)
+        if pos is not None:
+            last_pos[p] = pos
+            first_pos.setdefault(p, pos)
+            loss = awaiting_pos.pop(p, None)
+            if loss is not None:
+                loss["back_pos"] = pos
+        if ev == "lost":
+            loss = {"file": file_index, "p": p, "t": t, "pos": last_pos.get(p),
+                    "outcome": None, "gap": None,
+                    "back_pos": None, "end_t": None}
+            open_loss[p] = loss
+            losses.append(loss)
+        elif ev in ("found", "reacquire") and p in open_loss:
+            loss = open_loss.pop(p)
+            loss["outcome"] = "found" if ev == "found" else "reacquire"
+            loss["gap"] = t - loss["t"]
+            awaiting_pos[p] = loss
+        elif ev == "player_end" and p in open_loss:
+            loss = open_loss.pop(p)
+            loss["outcome"] = "removed" if e.get("reason") == "removed" else "session_end"
+            loss["end_t"] = t
+
+    used = set()
+    for loss in losses:
+        if loss["outcome"] != "removed":
+            continue
+        best = None
+        for t_add, q in added:
+            if q in used or q == loss["p"] or (dummy.get(q) and not keep_dummies):
+                continue
+            if not (loss["t"] < t_add <= loss["t"] + RETURN_WINDOW):
+                continue
+            if loss["pos"] is not None and q in first_pos:
+                if math.dist(loss["pos"], first_pos[q]) > RETURN_DISTANCE:
+                    continue
+            if best is None or t_add < best[1]:
+                best = (None, t_add, q)
+        if best is None:
+            loss["outcome"] = "gone"
+            continue
+        used.add(best[2])
+        loss["outcome"] = "new_body"
+        loss["gap"] = best[1] - loss["t"]
+        loss["back_pos"] = first_pos.get(best[2])
+    for loss in losses:
+        loss["dist"] = (math.dist(loss["pos"], loss["back_pos"])
+                        if loss["pos"] is not None and loss["back_pos"] is not None else None)
+    return losses
+
+
 class Player:
     def __init__(self, key, add_event):
         self.key = key
@@ -154,6 +247,65 @@ class Player:
         self.end = None
         self.start = None
         self.hand_events = []
+
+
+def report_losses(w, losses, settings_seen):
+    w("")
+    w("=" * 78)
+    w("3. LOSING AND FINDING BODIES (Kinect camera space)")
+    w("=" * 78)
+    if not losses:
+        w("No bodies lost.")
+        return
+    graces = sorted({s.get("grace") for s in settings_seen if s.get("grace") is not None})
+    dists = sorted({s.get("reacquire_distance_base") for s in settings_seen
+                    if s.get("reacquire_distance_base") is not None})
+    if graces:
+        w(f"Body Loss Grace in these logs: {', '.join(fmt(g, 1) + ' s' for g in graces)}; "
+          f"Reacquire Distance (1x): {', '.join(fmt(d) + ' m' for d in dists)}")
+    outcomes = Counter(l["outcome"] for l in losses)
+    w(f"Bodies lost: {len(losses)}")
+    labels = (
+        ("found", "back under the same id within the grace period"),
+        ("reacquire", "back under a new id within the grace period, near enough: kept"),
+        ("new_body", f"removed, then a new body appeared within {RETURN_WINDOW:.0f} s and "
+                     f"{RETURN_DISTANCE:.0f} m (the first one)"),
+        ("gone", f"removed, no new body within {RETURN_WINDOW:.0f} s and {RETURN_DISTANCE:.0f} m "
+                 "(left for good)"),
+        ("session_end", "session ended during the grace period"),
+    )
+    for key, text in labels:
+        if outcomes.get(key):
+            w(f"  {key:<12} {outcomes[key]:4d}  {text}")
+    back = [l for l in losses if l["outcome"] in ("found", "reacquire", "new_body")]
+    if not back:
+        return
+    w("")
+    w("Time from losing a body to a body being back there, s (found + reacquire + new body):")
+    w("  " + describe([l["gap"] for l in back]))
+    w("Distance from where it was lost to where it was back, m (SpineShoulder):")
+    w("  " + describe([l["dist"] for l in back]))
+    w("Each loss (x = left/right of the sensor's axis, z = depth; positions where lost / back):")
+    w("  file   t (s)   outcome     gap s  dist m   lost at x,z     back at x,z")
+    for l in losses[:40]:
+        lost_at = f"{l['pos'][0]:+.2f},{l['pos'][2]:.2f}" if l["pos"] else "-"
+        back_at = f"{l['back_pos'][0]:+.2f},{l['back_pos'][2]:.2f}" if l["back_pos"] else "-"
+        w(f"  {l['file']:>4} {l['t']:7.1f}   {l['outcome']:<10} {fmt(l['gap']):>6} {fmt(l['dist']):>7}   "
+          f"{lost_at:>12}   {back_at:>12}")
+    if len(losses) > 40:
+        w(f"  ... {len(losses) - 40} more")
+    w("")
+    w("Returns that would have kept their player (ball, activation) for a grace period and")
+    w("reacquire distance: share of the returns above. A same-id return needs no distance.")
+    w("Wider settings also hand a ball to someone else who steps into that spot in time.")
+    w("  grace \\ dist " + "".join(f"{d:>8.2f}" for d in REACQUIRE_STEPS))
+    for g in GRACE_STEPS:
+        row = []
+        for d in REACQUIRE_STEPS:
+            kept = sum(1 for l in back if l["gap"] <= g and (
+                l["outcome"] == "found" or (l["dist"] is not None and l["dist"] <= d)))
+            row.append(f"{100.0 * kept / len(back):7.0f}%")
+        w(f"  {g:>5.1f} s     " + "".join(row))
 
 
 def main():
@@ -184,12 +336,14 @@ def main():
     bad_lines = 0
     session_minutes = 0.0
 
+    losses = []
     for fi, path in enumerate(files):
         events, bad = read_events(path)
         dummy_only = False
         bad_lines += bad
         if not events:
             continue
+        losses += find_losses(events, args.include_dummies, fi + 1)
         ts = [e["t"] for e in events if isinstance(e.get("t"), (int, float))]
         session_minutes += (max(ts) - min(ts)) / 60.0 if ts else 0.0
         for e in events:
@@ -486,6 +640,8 @@ def main():
         readings = counts[2] + counts[3]
         if readings:
             w(f"  low-confidence Open/Closed readings: {100.0 * low / readings:.1f}%")
+
+    report_losses(w, losses, settings_seen)
 
     if summaries:
         w("")
