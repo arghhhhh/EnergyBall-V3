@@ -186,6 +186,7 @@ def main():
 
     for fi, path in enumerate(files):
         events, bad = read_events(path)
+        dummy_only = False
         bad_lines += bad
         if not events:
             continue
@@ -197,10 +198,13 @@ def main():
             key = (fi, p)
             if ev == "session":
                 sessions.append((path, e))
+                dummy_only = bool(e.get("dummy_only"))
             elif ev == "settings":
                 settings_seen.append(e)
             elif ev == "summary":
-                summaries.append(e)
+                # A dummy-only session's line counts only dummies: left out like they are.
+                if args.include_dummies or not dummy_only:
+                    summaries.append((path, e))
             elif ev == "player_add":
                 players[key] = Player(key, e)
             if p is None or key not in players:
@@ -425,15 +429,15 @@ def main():
     for limit in (1, 2, 3, 5, 10):
         if dts:
             w(f"  within {limit:>2d} s: {100.0 * sum(1 for d in dts if d <= limit) / len(dts):5.1f}%")
+    ol = [s.get("open_l") for s in starts if s.get("open_l") is not None and s.get("open_l") >= 0]
+    orr = [s.get("open_r") for s in starts if s.get("open_r") is not None and s.get("open_r") >= 0]
+    w("  started players, first Open, left hand, s:  " + describe(ol))
+    w("  started players, first Open, right hand, s: " + describe(orr))
     never = [pl for pl in kept if pl.start is None and not pl.late and pl.end is not None]
     w(f"Players who left without ever starting: {len(never)} of "
       f"{sum(1 for pl in kept if not pl.late and pl.end is not None)} finished players")
     if never:
         w("  their time tracked, s: " + describe([presence(pl) for pl in never], 1))
-    ol = [s.get("open_l") for s in starts if s.get("open_l") is not None and s.get("open_l") >= 0]
-    orr = [s.get("open_r") for s in starts if s.get("open_r") is not None and s.get("open_r") >= 0]
-    w("  first Open, left hand, s:  " + describe(ol))
-    w("  first Open, right hand, s: " + describe(orr))
 
     # Flicker
     w("")
@@ -486,8 +490,8 @@ def main():
     if summaries:
         w("")
         w("In-game summary line(s) (sessions that ended cleanly):")
-        for s in summaries:
-            w(f"  {s.get('reason')}: {s.get('duration')} s, pushes={s.get('pushes')} "
+        for path, s in summaries:
+            w(f"  {os.path.basename(path)}: {s.get('reason')}: {s.get('duration')} s, pushes={s.get('pushes')} "
               f"(reading {s.get('pushes_reading')}, hold {s.get('pushes_hold_timeout')}, "
               f"far {s.get('pushes_far_hand')}), started {s.get('players_started')}, "
               f"never started {s.get('players_never_started')}")
