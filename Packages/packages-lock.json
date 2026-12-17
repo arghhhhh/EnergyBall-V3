@@ -1,7 +1,7 @@
 {
   "dependencies": {
     "com.akiojin.unity-cli-bridge": {
-      "version": "https://github.com/arghhhhh/unity-cli.git?path=UnityCliBridge/Packages/unity-cli-bridge#68a0e4d261cf482c5f5afc08313c2fea7b88801f",
+      "version": "https://github.com/arghhhhh/unity-cli.git?path=UnityCliBridge/Packages/unity-cli-bridge#517a29b0173dcf7ba006c184663679431b748653",
       "depth": 0,
       "source": "git",
       "dependencies": {
@@ -10,7 +10,7 @@
         "com.unity.inputsystem": "1.14.2",
         "com.unity.ugui": "1.0.0"
       },
-      "hash": "68a0e4d261cf482c5f5afc08313c2fea7b88801f"
+      "hash": "517a29b0173dcf7ba006c184663679431b748653"
     },
     "com.maligan.unity-zed": {
       "version": "file:com.maligan.unity-zed",

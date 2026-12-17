@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.akiojin.unity-cli-bridge": "https://github.com/arghhhhh/unity-cli.git?path=UnityCliBridge/Packages/unity-cli-bridge#68a0e4d261cf482c5f5afc08313c2fea7b88801f",
+    "com.akiojin.unity-cli-bridge": "https://github.com/arghhhhh/unity-cli.git?path=UnityCliBridge/Packages/unity-cli-bridge#517a29b0173dcf7ba006c184663679431b748653",
     "com.unity.collections": "2.7.1",
     "com.unity.inputsystem": "1.20.1",
     "com.unity.nuget.newtonsoft-json": "3.2.2",
