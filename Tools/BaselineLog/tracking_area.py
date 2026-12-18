@@ -28,6 +28,7 @@ import os
 import sys
 from collections import defaultdict
 
+sys.dont_write_bytecode = True  # no __pycache__ in the repo from importing the summary script
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from summarize_baseline import (  # noqa: E402
     DEFAULT_LOG_DIR,
