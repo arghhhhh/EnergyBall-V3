@@ -155,7 +155,7 @@
     "defaultUnscaledSize": 0.33000001311302187,
     "bodyScale": 5.0,
     "maxDistanceFromCamera": 12.0,
-    "bodyLossGracePeriod": 1.0,
+    "bodyLossGracePeriod": 2.0,
     "bodyReacquireDistance": 0.5,
     "inferredJointSmoothing": 0.10000000149011612,
     "handStateDebounceFrames": 2,

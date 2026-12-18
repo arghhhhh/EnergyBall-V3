@@ -153,7 +153,7 @@ public class SceneController : MonoBehaviour
     [ShowIf("HasKinect")]
     [Min(0f)]
     [Tooltip(BodyLossGraceTooltip)]
-    public float bodyLossGracePeriod = 1f;
+    public float bodyLossGracePeriod = 2f;
 
     public const string BodyLossGraceTooltip =
         "Seconds a player is kept, frozen at its last pose, after the Kinect loses their body. "

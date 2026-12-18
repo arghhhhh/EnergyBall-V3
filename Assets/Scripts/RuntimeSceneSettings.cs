@@ -136,7 +136,7 @@ public class RuntimeSceneSettings : ISerializationCallbackReceiver
     public float maxDistanceFromCamera = 2.6f;
 
     [Tooltip(SceneController.BodyLossGraceTooltip)]
-    public float bodyLossGracePeriod = 1f;
+    public float bodyLossGracePeriod = 2f;
 
     [BodyScaled(1)]
     [Tooltip(SceneController.BodyReacquireDistanceTooltip)]

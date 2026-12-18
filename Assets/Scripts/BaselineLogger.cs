@@ -142,6 +142,8 @@ public class BaselineLogger
     float loggedBodyScale;
     float loggedSampleInterval;
     bool loggedPrayToActivate;
+    float loggedGracePeriod;
+    float loggedReacquireDistance;
     float sampleInterval = 0.25f;
     float bodyScale = 1f;
 
@@ -514,7 +516,9 @@ public class BaselineLogger
             || s.maxDistanceFromCamera != loggedMaxDistance
             || s.bodyScale != loggedBodyScale
             || s.baselineSampleInterval != loggedSampleInterval
-            || s.prayToActivate != loggedPrayToActivate;
+            || s.prayToActivate != loggedPrayToActivate
+            || s.bodyLossGracePeriod != loggedGracePeriod
+            || s.bodyReacquireDistance != loggedReacquireDistance;
     }
 
     void WriteSettings(RuntimeSceneSettings s, float now)
@@ -526,6 +530,8 @@ public class BaselineLogger
         loggedBodyScale = s.bodyScale;
         loggedSampleInterval = s.baselineSampleInterval;
         loggedPrayToActivate = s.prayToActivate;
+        loggedGracePeriod = s.bodyLossGracePeriod;
+        loggedReacquireDistance = s.bodyReacquireDistance;
         bodyScale = s.bodyScale > 0f ? s.bodyScale : 1f;
         sampleInterval = Mathf.Max(0.02f, s.baselineSampleInterval);
 
@@ -539,6 +545,10 @@ public class BaselineLogger
         line.Float("max_distance_base", s.maxDistanceFromCamera / bodyScale, 3);
         line.Float("body_scale", s.bodyScale, 3);
         line.Bool("pray_to_activate", s.prayToActivate);
+        // How long a lost body is kept, and how near a new body must appear to take it over
+        // (effective world value; the 1x base is in Kinect meters, like max_distance_base).
+        line.Float("grace", s.bodyLossGracePeriod, 3);
+        line.Float("reacquire_distance_base", s.bodyReacquireDistance / bodyScale, 3);
         line.Float("sample_interval", sampleInterval, 3);
         Write();
     }
